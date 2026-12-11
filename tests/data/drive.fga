@@ -1,0 +1,30 @@
+model
+  schema 1.1
+
+type user
+
+type agent
+
+# Groups nest: a member of a member group is a member.
+type group
+  relations
+    define member: [user, agent, group#member]
+
+type folder
+  relations
+    define parent: [folder]
+    define owner: [user]
+    define editor: [user, group#member] or owner or editor from parent
+    define viewer: [user, agent, group#member] or editor or viewer from parent
+    define blocked: [agent] or blocked from parent
+    define can_read: viewer but not blocked
+
+type document
+  relations
+    define parent: [folder]
+    define owner: [user]
+    define editor: [user, group#member] or owner or editor from parent
+    define viewer: [user, agent, group#member] or editor or viewer from parent
+    define blocked: [agent] or blocked from parent
+    define can_read: viewer but not blocked
+    define can_delete: owner or (editor and owner from parent)

@@ -1,0 +1,76 @@
+name: drive
+model_file: drive.fga
+
+# Anne owns the product folder, which holds the roadmap and the budget.
+# Engineering can view the folder, and the summarizer agent is a member of
+# engineering, but it is blocked from the budget.
+tuples:
+  - user: user:anne
+    relation: owner
+    object: folder:product
+  - user: group:eng#member
+    relation: viewer
+    object: folder:product
+  - user: user:beth
+    relation: member
+    object: group:eng
+  - user: agent:summarizer
+    relation: member
+    object: group:eng
+  - user: folder:product
+    relation: parent
+    object: document:roadmap
+  - user: folder:product
+    relation: parent
+    object: document:budget
+  - user: agent:summarizer
+    relation: blocked
+    object: document:budget
+  - user: user:carl
+    relation: editor
+    object: document:budget
+
+tests:
+  - name: inherited-access
+    check:
+      - user: user:anne
+        object: document:roadmap
+        assertions:
+          owner: false
+          editor: true
+          can_read: true
+          can_delete: true
+      - user: user:carl
+        object: document:budget
+        assertions:
+          editor: true
+          can_read: true
+          can_delete: false
+      - user: user:carl
+        object: document:roadmap
+        assertions:
+          can_read: false
+          can_delete: false
+      - users: [user:beth, agent:summarizer]
+        object: document:roadmap
+        assertions:
+          viewer: true
+          can_read: true
+          editor: false
+      - user: agent:summarizer
+        object: document:budget
+        assertions:
+          viewer: true
+          can_read: false
+
+  - name: blocked-from-folder
+    tuples:
+      - user: agent:summarizer
+        relation: blocked
+        object: folder:product
+    check:
+      - user: agent:summarizer
+        objects: [document:roadmap, document:budget]
+        assertions:
+          viewer: true
+          can_read: false

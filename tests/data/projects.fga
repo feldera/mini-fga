@@ -1,0 +1,27 @@
+model
+  schema 1.1
+
+type user
+
+type org
+  relations
+    define parent: [org]
+    define member: [user, team#member] or member from parent
+    define admin: [user] or admin from parent
+    define banned: [user]
+
+type team
+  relations
+    define member: [user, team#member, org#member]
+    define lead: [team#member]
+
+type project
+  relations
+    define parent: [org, project]
+    define owner: [user] or owner from parent
+    define admin: owner or admin from parent
+    define member: [user, team#member] or admin or member from parent
+    define reviewer: ([user] or reviewer from parent) and member
+    define blocked: [user, team#member]
+    define viewer: ([user] or viewer from parent) but not blocked
+    define reader: (member or (reviewer and owner)) but not (banned from parent or blocked)
