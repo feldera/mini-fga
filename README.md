@@ -179,6 +179,78 @@ It rejects wildcards (`user:*`), conditions, and modules. Names must be
 lower-case words joined by single underscores, and a relation must not
 depend on itself through the right side of `but not`.
 
+## Benchmarks
+
+[`bench/`](bench) compares mini-fga with OpenFGA on one AWS c8g.12xlarge
+host (48 Arm Neoverse-V2 cores). Each system ran alone on the same 16 cores:
+mini-fga as a Feldera v0.396.0 pipeline with storage enabled, plus Redis 8.0
+holding the index in memory only; OpenFGA 1.23.1 with PostgreSQL 18, with
+and without its check caches. The load generator ran on 16 other cores of
+the host.
+
+The dataset follows the Drive model in
+[`tests/data/drive.fga`](tests/data/drive.fga): 1,000,183 tuples across 138
+organizations, with nested groups and documents four folders deep, from
+which mini-fga derives 59,052,384 permissions. A check request asks whether
+a user or agent can read 50 candidate documents: one `BatchCheck` call to
+OpenFGA, one `MGET` to Redis. The two systems agreed on all 10,000 checks of
+a correctness test.
+
+Checks arrive at a constant rate, and latency counts from each request's
+scheduled send time:
+
+| | mini-fga | OpenFGA | OpenFGA, check cache on |
+|---|---|---|---|
+| latency at 1,000 checks/s, p50 (ms) | 0.08 | 43.9 | 12.0 |
+| latency at 1,000 checks/s, p99 (ms) | 0.13 | 49.5 | 22.0 |
+| highest throughput (checks/s) | 1,047,728 | 1,082 | 2,038 |
+
+mini-fga pays for the index when the graph changes. Write times are medians
+of 5 runs. The bulk load needs a higher `client-query-buffer-limit` in Redis
+(see [The index](#the-index)):
+
+| | mini-fga | OpenFGA |
+|---|---|---|
+| bulk load of 1,000,183 tuples (s) | 345 | 77 |
+
+Batches of new tuples: 80% share a document with a user, 15% add a user to
+a team, and 5% block an agent from a folder:
+
+| tuples written | permissions changed | mini-fga (ms) | OpenFGA (ms) |
+|---|---|---|---|
+| 1 | 51 | 26 | 2.6 |
+| 10 | 3,503 | 77 | 5.3 |
+| 100 | 21,369 | 181 | 13.9 |
+| 1,000 | 221,111 | 1,013 | 36.2 |
+| 10,000 | 2,151,527 | 9,064 | 314 |
+| 100,000 | 19,795,858 | 109,627 | 4,140 |
+
+Single tuples with a growing fan-out:
+
+| write of 1 tuple | permissions changed | mini-fga (ms) | OpenFGA (ms) |
+|---|---|---|---|
+| block an agent from a document | 1 | 26 | 3.1 |
+| share a folder of 10 documents with a group of 5 users | 110 | 45 | 2.8 |
+| share a folder of 100 documents with a group of 50 users | 10,100 | 76 | 3.1 |
+| share a folder of 1,000 documents with a group of 500 users | 1,001,000 | 4,402 | 2.8 |
+
+An OpenFGA write only stores its tuples. A mini-fga write returns once Redis
+reflects every permission it changes: every write takes at least 25 ms, and
+a large one about 4 to 6 µs per changed permission, whatever the number of
+tuples. Deleting the tuples again takes about as long as writing them.
+
+To reproduce the runs on an arm64 Ubuntu host:
+
+```sh
+python3 bench/generate.py --tuples 1000000 --seed 1 --out ~/fga-data
+bench/host_setup.sh
+bench/run_host.sh ~/fga-data ~/fga-results
+python3 bench/report.py ~/fga-results
+```
+
+`run_host.sh` reads its CPU sets, request rates and repeat counts from
+environment variables, with the defaults at the top of the script.
+
 ## Tests
 
 ```sh
