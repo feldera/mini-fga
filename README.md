@@ -36,6 +36,9 @@ search service checks permissions with one Redis `MGET`:
 └───────────────────────────────┘
 ```
 
+[docs/compiler.md](docs/compiler.md) describes how the compiler translates a
+model to SQL.
+
 ## Quick start
 
 You need a Feldera instance (see the
